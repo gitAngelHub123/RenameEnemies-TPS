@@ -1,0 +1,10 @@
+[project]
+name = "RenombrarEnemigos"
+version = "1.0.0"
+description = "Rename any enemy type with a separate editor window; names apply live in game."
+authors = [{ name = "Angel" }]
+license = "MIT"
+
+[tool.sdkmod]
+name = "Renombrar enemigos"
+supported_games = ["TPS"]
