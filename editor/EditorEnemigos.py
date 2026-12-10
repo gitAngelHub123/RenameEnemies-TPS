@@ -115,17 +115,25 @@ class Editor(tk.Tk):
             messagebox.showerror("Error", t("noleo") + str(self.archivo) + "\n" + str(e))
             self.datos = {}
         self.llenar_lista()
-        self.estado.config(text=str(len(self.datos)) + t("n"))
 
     def llenar_lista(self):
+        # Una línea por nombre de enemigo: el juego tiene varias versiones internas del mismo
+        # enemigo (normal, con jetpack, de un jefe...) y todas se renombran juntas.
         f = self.filtro.get().lower()
-        self.rutas = sorted((r for r, d in self.datos.items()
-                             if f in d.get("tipo", "").lower() or f in d.get("nombre", "").lower()),
-                            key=lambda r: self.datos[r].get("tipo", "").lower())
+        grupos = {}
+        for r, d in self.datos.items():
+            tipo = d.get("tipo", "").strip()
+            if tipo:   # sin nombre = NPC o generador invisible: no se muestra
+                grupos.setdefault(tipo, []).append(r)
+        self.rutas = sorted((tipo for tipo, rs in grupos.items()
+                             if f in tipo.lower() or any(f in self.datos[r].get("nombre", "").lower() for r in rs)),
+                            key=str.lower)
+        self.grupos = grupos
         self.lista.delete(0, "end")
-        for r in self.rutas:
-            d = self.datos[r]
-            self.lista.insert("end", d.get("tipo", "?") + ("  →  " + d["nombre"] if d.get("nombre") else ""))
+        for tipo in self.rutas:
+            nombre = next((self.datos[r]["nombre"] for r in grupos[tipo] if self.datos[r].get("nombre")), "")
+            self.lista.insert("end", tipo + ("  →  " + nombre if nombre else ""))
+        self.estado.config(text=str(len(self.rutas)) + t("n"))
 
     def actual(self):
         sel = self.lista.curselection()
@@ -151,10 +159,10 @@ class Editor(tk.Tk):
         r = self.actual()
         if r is None:
             return
-        d = self.datos[r]
-        self.tipo.config(text=d.get("tipo", "?") or "(sin nombre)")
+        self.tipo.config(text=r)
+        nombre = next((self.datos[x]["nombre"] for x in self.grupos.get(r, []) if self.datos[x].get("nombre")), "")
         self._cargando = True
-        self.nombre.set(d.get("nombre", ""))
+        self.nombre.set(nombre)
         self._cargando = False
 
     def guardar(self, r=None):
@@ -168,8 +176,10 @@ class Editor(tk.Tk):
             self.datos = json.loads(self.archivo.read_text(encoding="utf-8"))
         except Exception:
             pass
-        self.datos.setdefault(r, {"tipo": self.tipo.cget("text"), "nombre": ""})
-        self.datos[r]["nombre"] = self.nombre.get().strip()
+        nuevo = self.nombre.get().strip()
+        for x, d in self.datos.items():   # todas las versiones de ese enemigo
+            if d.get("tipo", "").strip() == r:
+                d["nombre"] = nuevo
         self.archivo.write_text(json.dumps(self.datos, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
         self.llenar_lista()
         if r in self.rutas:   # mantener elegido el mismo enemigo
@@ -177,6 +187,26 @@ class Editor(tk.Tk):
             self.lista.selection_set(i)
             self.lista.see(i)
         self.estado.config(text=t("guardado"))
+
+    def correr_sin_bloquear(self):
+        """Bucle del editor que suelta el control al juego entre eventos (dentro del juego,
+        mainloop() acapara el intérprete y el menú del SDK deja de responder)."""
+        import time
+        import _tkinter
+        self._vivo = True
+        self.protocol("WM_DELETE_WINDOW", self._cerrar)
+        while self._vivo:
+            try:
+                while self.tk.dooneevent(_tkinter.DONT_WAIT):
+                    pass
+            except tk.TclError:
+                break
+            time.sleep(0.03)
+
+    def _cerrar(self):
+        self._guardar_si_hay()
+        self._vivo = False
+        self.destroy()
 
 
 def main():

@@ -102,7 +102,11 @@ def _anotar_nuevos(pc):
                 if bal is not None:
                     ruta = _ruta(bal)
                     if ruta not in _enemigos and bal.PlayThroughs:
-                        _enemigos[ruta] = {"tipo": bal.PlayThroughs[0].DisplayName, "nombre": ""}
+                        tipo = bal.PlayThroughs[0].DisplayName
+                        # si ya renombraste otra versión de este enemigo, esta hereda el nombre
+                        nombre = next((d.get("nombre", "") for d in _enemigos.values()
+                                       if d.get("tipo") == tipo and d.get("nombre")), "")
+                        _enemigos[ruta] = {"tipo": tipo, "nombre": nombre}
                         nuevos += 1
         except Exception:
             pass
@@ -174,7 +178,7 @@ def _abrir_interno():
 
     def correr():
         try:
-            EditorEnemigos.Editor(ARCHIVO).mainloop()
+            EditorEnemigos.Editor(ARCHIVO).correr_sin_bloquear()
         except Exception as e:
             log("editor interno: " + str(e))
 
